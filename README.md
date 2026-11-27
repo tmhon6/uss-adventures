@@ -1,12 +1,12 @@
 # USS Midway: Adventures
 
 A plushie crew spends a day aboard the USS Midway (CV-41). It's an adventure game
-in five chapters, one for each part of the ship. All art is drawn in code; the only
-asset is a bundled font (DejaVu Sans, free license).
+in five chapters, one for each part of the ship. All art is drawn in code. The only
+assets are a bundled font (DejaVu Sans, free license) and the music.
 
 ## Play in the browser
 
-**https://tmhong.github.io/uss-adventures/** — click the page once to start.
+**https://tmhon6.github.io/uss-adventures/** — click the page once to start.
 It's built automatically with [pygbag](https://pypi.org/project/pygbag/) on every push
 to `main` (see `.github/workflows/pages.yml`). The first load takes a few seconds.
 
@@ -19,6 +19,23 @@ source .venv/bin/activate
 pip install pygame             # first time only
 python main.py
 ```
+
+## Music
+
+Chiptune versions of public-domain classical pieces, made by `tools/make_music.py`
+(square-wave lead, triangle bass, noise drums), saved as `assets/music/*.ogg`:
+
+| Where | Piece |
+|---|---|
+| Title screen | Mozart, *Rondo alla Turca* |
+| 1. Flight Deck | Mozart, *Eine kleine Nachtmusik* |
+| 2. Hangar Bay | Petzold, *Minuet in G* |
+| 3. Below Decks | Offenbach, *Can-can* |
+| 4. The Island | Beethoven, *Ode to Joy* |
+| 5. The Kraken | Grieg, *In the Hall of the Mountain King* (speeds up) |
+| Ending | *Ode to Joy*, faster |
+
+To change a tune, edit it in `tools/make_music.py` and run `python tools/make_music.py` (needs ffmpeg).
 
 ## Players
 
@@ -33,7 +50,7 @@ on the title screen or during play to join or leave. The camera keeps you both o
 | Spray extinguisher | Hold left click (aim with mouse) | Hold Right Shift (sprays where you face) |
 | Shooting levels | Mouse aim, click | Arrows aim, Enter fire, Right Shift reload |
 
-Esc pauses. Tab skips a minigame and F9 skips an on-foot level (handy while testing).
+Esc pauses. M turns the music on or off. Tab skips a minigame and F9 skips an on-foot level (handy while testing).
 
 Pick a chapter on the title screen, then a level.
 

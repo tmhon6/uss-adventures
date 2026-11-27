@@ -16,6 +16,7 @@ from settings import *
 from util import V, text, alpha_rect, rot
 import art
 import hud
+import music
 import world
 from world import route_next
 from entities import Particle, FloatText, Player
@@ -56,6 +57,7 @@ class Game:
         self.t = 0.0
         self.cam = V(world.SHIP_CENTER) - V(WIDTH / 2, HEIGHT / 2)
         self.state = "title"
+        music.play("title")
         self.paused_from = "play"
         self.menu_i = 0
         self.menu_mode = "chapters"   # or "levels"
@@ -109,6 +111,7 @@ class Game:
 
     def start_chapter(self, n, level=0, fresh=True):
         self.chapter = CHAPTERS[n](self)
+        music.chapter(n - 1)
         self.show_card(level, fresh)
 
     def show_card(self, level, fresh):
@@ -132,6 +135,7 @@ class Game:
     def finish_game(self, result):
         self.state = "end"
         self.mini = None
+        music.play("end")
         pygame.mouse.set_visible(True)
 
     # --- world helpers ---------------------------------------------------------------------
@@ -394,6 +398,9 @@ class Game:
     def handle_event(self, ev):
         if ev.type == pygame.QUIT:
             self.quit()
+        if ev.type == pygame.KEYDOWN and ev.key == pygame.K_m:
+            self.set_toast("Music off (M)" if music.toggle_mute() else "Music on (M)")
+            return
         if self.state == "mini" and self.mini:
             if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
                 if isinstance(self.mini, EXITABLE):
@@ -500,6 +507,7 @@ class Game:
         self.level = self.levels["deck"]
         self.state = "title"
         pygame.mouse.set_visible(True)
+        music.play("title")
 
     def quit(self):
         pygame.quit()
