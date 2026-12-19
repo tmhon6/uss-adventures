@@ -10,7 +10,7 @@ import random
 import pygame
 
 from settings import *
-from util import V, text, alpha_rect, lerp_color
+from util import V, text, alpha_rect, alpha_circle, lerp_color
 import art
 
 HORIZON = 250
@@ -21,6 +21,14 @@ WAVES = [
     {"pirates": 6, "need": 7, "speed": 1.3, "grapples": 4, "dolphins": 2, "fishing": 1, "jetskis": 3, "big": 1},
 ]
 MAG = 6
+# Player two (Yellowy) is made for little hands: a big crosshair that hits any pirate it touches,
+# a gentle pull toward the nearest pirate, no ammo to run out of, and shots that never hurt the
+# dolphins, gulls or fishermen.
+EASY_REACH = 70          # how far from the crosshair's middle a pirate still gets hit
+EASY_SPEED = 380         # crosshair speed with the arrow keys (Bob's mouse is as fast as you like)
+EASY_PULL = 160          # how fast the crosshair drifts toward a nearby pirate
+EASY_PULL_RANGE = 170
+P2_FIRE = (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE, pygame.K_RCTRL, pygame.K_SLASH, pygame.K_RSHIFT)
 
 
 def depth_y(d):
@@ -163,7 +171,7 @@ class Gallery:
         self.t = 0.0
         self.shooters = [{"id": 1, "pos": V(WIDTH * 0.4, 420)}]
         if game.player2:  # Yellowy gets a second gun, aimed with the arrow keys
-            self.shooters.append({"id": 2, "pos": V(WIDTH * 0.6, 420)})
+            self.shooters.append({"id": 2, "pos": V(WIDTH * 0.6, 420), "easy": True})
         self.start_wave()
 
     def start_wave(self):
@@ -206,7 +214,12 @@ class Gallery:
             k = pygame.key.get_pressed()
             mv = V(k[pygame.K_RIGHT] - k[pygame.K_LEFT], k[pygame.K_DOWN] - k[pygame.K_UP])
             p2 = self.shooters[1]
-            p2["pos"] += mv * 620 * dt
+            p2["pos"] += mv * EASY_SPEED * dt
+            near = self.nearest_pirate(p2["pos"], EASY_PULL_RANGE)
+            if near is not None and self.state == "play":
+                d = near.rect().center - p2["pos"]
+                if d.length() > 4:
+                    p2["pos"] += d.normalize() * min(d.length(), EASY_PULL * dt)
             p2["pos"].x = max(10, min(WIDTH - 10, p2["pos"].x))
             p2["pos"].y = max(60, min(HEIGHT - 80, p2["pos"].y))
         if self.msg:
@@ -250,7 +263,45 @@ class Gallery:
                 self.state, self.state_t = "failed", 1e9
         game.update_effects(dt)
 
+    def nearest_pirate(self, p, reach):
+        """The closest pirate (boat, jet ski or grappling hook) within reach of point p."""
+        best, best_d = None, reach
+        for tg in self.targets:
+            if not tg.pirate or tg.dead_t is not None or not tg.visible():
+                continue
+            r = tg.rect()
+            cx, cy = max(r.left, min(p[0], r.right)), max(r.top, min(p[1], r.bottom))
+            d = math.hypot(p[0] - cx, p[1] - cy)
+            if d <= best_d:
+                best, best_d = tg, d
+        return best
+
+    def shoot_easy(self, sh, game):
+        sh["flash"] = 0.06
+        sh["recoil"] = 1.0
+        p = V(sh["pos"])
+        hit = self.nearest_pirate(p, EASY_REACH)
+        if hit is None:
+            game.particles.append(_splash(p))
+            return
+        hit.hp -= 1
+        hit.flash = 0.08
+        if hit.hp <= 0:
+            hit.dead_t = 1.0
+            self.hits += 1
+            self.score += 100
+            self.say("Yellowy got one! +100", YELLOW, 1.0)
+            from entities import Particle
+            c = V(hit.rect().center)
+            for i in range(10):
+                a = i / 10 * math.tau
+                game.particles.append(Particle(c, V(math.cos(a), math.sin(a)) * 220, 0.6, YELLOW, 6))
+
     def shoot(self, sh, game):
+        if sh.get("easy"):
+            if self.state == "play":
+                self.shoot_easy(sh, game)
+            return
         if self.state != "play" or sh["reload_t"] > 0:
             return
         if sh["ammo"] <= 0:
@@ -309,10 +360,8 @@ class Gallery:
                 self.start_wave()
             elif ev.key == pygame.K_r:
                 self.reload(p1)
-            elif p2 and ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_RCTRL, pygame.K_SLASH):
+            elif p2 and ev.key in P2_FIRE:
                 self.shoot(p2, game)
-            elif p2 and ev.key == pygame.K_RSHIFT:
-                self.reload(p2)
             elif ev.key == pygame.K_TAB:
                 game.end_mini({"score": self.score})
 
@@ -357,6 +406,14 @@ class Gallery:
             if sh["flash"] > 0:
                 pygame.draw.circle(surf, (255, 220, 120), tip + d * 14, 22)
                 pygame.draw.circle(surf, (255, 250, 220), tip + d * 14, 11)
+            if sh.get("easy"):
+                pulse = 1 + 0.06 * math.sin(self.t * 6)
+                alpha_circle(surf, YELLOW, 50, (mx, my), EASY_REACH * pulse)
+                pygame.draw.circle(surf, YELLOW, (mx, my), EASY_REACH * pulse, 4)
+                pygame.draw.circle(surf, (255, 255, 255), (mx, my), 6)
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    pygame.draw.line(surf, YELLOW, (mx + dx * 20, my + dy * 20), (mx + dx * 50, my + dy * 50), 4)
+                continue
             col = (255, 90, 80) if sh["reload_t"] > 0 else (WHITE if sh["id"] == 1 else YELLOW)
             pygame.draw.circle(surf, col, (mx, my), 16, 2)
             pygame.draw.circle(surf, col, (mx, my), 2)
@@ -378,13 +435,16 @@ class Gallery:
             if len(self.shooters) > 1:
                 text(surf, "BOB" if sh["id"] == 1 else "YELLOWY", 12, WHITE, (x0, HEIGHT - 32), bold=True)
                 x0 += 64 if sh["id"] == 2 else 34
+            if sh.get("easy"):
+                text(surf, "FIRE AWAY!", 13, YELLOW, (x0, HEIGHT - 32), bold=True)
+                continue
             for i in range(MAG):
                 c = YELLOW if i < sh["ammo"] else (60, 60, 60)
                 pygame.draw.rect(surf, c, (x0 + i * 14, HEIGHT - 34, 9, 16), border_radius=3)
             if sh["reload_t"] > 0:
                 text(surf, "RELOAD", 13, (255, 140, 120), (x0 + 90, HEIGHT - 32), bold=True)
         if len(self.shooters) > 1:
-            text(surf, "Yellowy: arrows aim, Enter fire, Right Shift reload", 14, YELLOW, (WIDTH - 20, HEIGHT - 20),
+            text(surf, "Yellowy: arrows to aim, Enter or Space to fire!", 14, YELLOW, (WIDTH - 20, HEIGHT - 20),
                  "bottomright", bold=True)
         for i in range(3):
             c = (230, 60, 70) if i < self.hearts else (70, 70, 70)
