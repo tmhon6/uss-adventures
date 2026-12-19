@@ -124,9 +124,15 @@ class Player:
             self.face = V(self.aim)
         else:
             self.aim = V(self.face)
-        new = game.level.move(self.pos, (self.vel + self.kb) * dt, self.r)
+        step = (self.vel + self.kb) * dt
+        new = game.level.move(self.pos, step, self.r)
         if game.leash_ok(self, new):
             self.pos = new
+        else:                                   # held back one way? still move the other way
+            for part in (V(step.x, 0), V(0, step.y)):
+                new = game.level.move(self.pos, part, self.r)
+                if game.leash_ok(self, new):
+                    self.pos = new
         self.kb *= max(0.0, 1 - 10 * dt)
         if self.spraying():
             game.spray(dt, self)

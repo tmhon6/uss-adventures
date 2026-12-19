@@ -169,8 +169,12 @@ class Game:
             return True
         d = new - other.pos
         old = who.pos - other.pos
-        too_far = abs(d.x) > WIDTH - 220 or abs(d.y) > HEIGHT - 200
-        return not too_far or (abs(d.x) <= abs(old.x) and abs(d.y) <= abs(old.y))
+        # Each direction on its own: only the one that's too far apart is held back, so you can
+        # always slide sideways (otherwise standing under a crate with your friend straight
+        # above you, every way out was "too far" and you were stuck).
+        ok_x = abs(d.x) <= WIDTH - 220 or abs(d.x) <= abs(old.x) + 0.01
+        ok_y = abs(d.y) <= HEIGHT - 200 or abs(d.y) <= abs(old.y) + 0.01
+        return ok_x and ok_y
 
     def toggle_p2(self):
         if self.state == "title":
