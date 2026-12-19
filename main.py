@@ -16,9 +16,10 @@ from settings import *
 
 WEB = sys.platform == "emscripten"     # running in a browser (the pygbag build)
 if WEB:
-    # In a browser the sound is mixed between frames; pygame's usual tiny buffer runs dry
-    # whenever a frame is slow, which makes the music crackle and skip.
-    pygame.mixer.pre_init(buffer=2048)
+    # In a browser the sound is mixed between frames; a buffer shorter than the slowest frame
+    # runs dry and the music crackles and skips. There are no sound effects, only music, so
+    # a long buffer (about a fifth of a second) costs nothing.
+    pygame.mixer.pre_init(44100, -16, 2, 8192)
 from util import V, text, alpha_rect, rot
 import art
 import hud
