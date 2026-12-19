@@ -13,6 +13,12 @@ import sys
 import pygame
 
 from settings import *
+
+WEB = sys.platform == "emscripten"     # running in a browser (the pygbag build)
+if WEB:
+    # In a browser the sound is mixed between frames; pygame's usual tiny buffer runs dry
+    # whenever a frame is slow, which makes the music crackle and skip.
+    pygame.mixer.pre_init(buffer=2048)
 from util import V, text, alpha_rect, rot
 import art
 import hud
@@ -510,6 +516,12 @@ class Game:
         music.play("title")
 
     def quit(self):
+        if WEB:
+            return                        # a web page can't close itself: just stay on the title
+        try:
+            pygame.mixer.music.stop()
+        except pygame.error:
+            pass
         pygame.quit()
         sys.exit()
 

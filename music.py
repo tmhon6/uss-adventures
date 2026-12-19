@@ -31,7 +31,7 @@ def play(name, fade_ms=600):
         return
     _current = name
     try:
-        pygame.mixer.music.fadeout(200)
+        pygame.mixer.music.stop()      # (a fade cut short by load() clicks in the browser)
         pygame.mixer.music.load(os.path.join(DIR, name + ".ogg"))
         pygame.mixer.music.set_volume(0 if _muted else VOLUME)
         pygame.mixer.music.play(-1, fade_ms=fade_ms)
