@@ -8,6 +8,7 @@ import math
 import pygame
 
 from util import rot, shift, ellipse_pts, darker
+import shade3d
 
 # --- Aircraft -----------------------------------------------------------------
 
@@ -283,44 +284,45 @@ def _held(surf, x, y, item, s, fx):
         pygame.draw.rect(surf, (40, 40, 40), (x - 2 * s, y - 12 * s, 4 * s, 3 * s))
 
 
-def _cube(surf, x, y, s):
-    cols = ((230, 50, 40), (250, 250, 250), (40, 160, 70), (250, 210, 40), (40, 90, 210), (250, 140, 30))
-    size = 4.2 * s
-    pygame.draw.rect(surf, (20, 20, 20), (x - size * 1.5 - 1, y - size * 1.5 - 1, size * 3 + 2, size * 3 + 2), border_radius=2)
-    for i in range(3):
-        for j in range(3):
-            pygame.draw.rect(surf, cols[(i * 2 + j) % 6], (x - size * 1.5 + i * size + 0.5, y - size * 1.5 + j * size + 0.5,
-                                                           size - 1, size - 1))
+def _cube(surf, x, y, s, spin=0.0):
+    shade3d.cube(surf, x, y, 3.6 * s, spin)
 
 
-def draw_plush(surf, pos, kind, face_x=1, walk=0.0, scale=1.0, item=None, aim=None):
-    """kind: 'star', 'cat', 'cubecat', 'rhino'. pos is the feet position."""
+def _r(x, y, w, h):
+    return pygame.Rect(round(x), round(y), round(w), round(h))
+
+
+def draw_plush(surf, pos, kind, face_x=1, walk=0.0, scale=1.0, item=None, aim=None, shadow=True):
+    """kind: 'star', 'cat', 'cubecat', 'rhino'. pos is the feet position. Drawn as soft,
+    lit 3D shapes (see shade3d)."""
     s = scale
     fx = 1 if face_x >= 0 else -1
     bob = abs(math.sin(walk)) * 3 * s
     x, y = pos[0], pos[1] - bob
+    if shadow:
+        k = 1 - bob / (10 * s) if s else 1
+        shade3d.ground_shadow(surf, (pos[0], pos[1] - 1 * s), 46 * s * k, 12 * s * k, 80)
     if kind == "star":
-        tilt = math.sin(walk) * 0.12
+        tilt = round(math.sin(walk) * 0.12, 2)
         pts = _star_pts(x, y - 16 * s, 21 * s, 10 * s, tilt)
-        pygame.draw.polygon(surf, (252, 212, 60), pts)
-        pygame.draw.polygon(surf, (200, 150, 20), pts, 2)
-        pygame.draw.circle(surf, (255, 170, 170), (x - 8 * s, y - 12 * s), 2.5 * s)
-        pygame.draw.circle(surf, (255, 170, 170), (x + 8 * s, y - 12 * s), 2.5 * s)
+        shade3d.poly(surf, pts, (252, 208, 52))
+        for cx in (-8, 8):
+            shade3d.ball(surf, (x + cx * s, y - 12 * s), 2.6 * s, (255, 160, 165), gloss=0.4, outline=False)
         _face(surf, x, y - 17 * s, fx, s, 4.5)
         hand = (x + fx * 17 * s, y - 12 * s)
     elif kind in ("cat", "cubecat"):
-        body = (172, 172, 180)
+        body = (176, 176, 186)
         dark = (110, 110, 120)
         tail_x = x - fx * 22 * s
-        pygame.draw.line(surf, dark, (tail_x, y - 10 * s), (tail_x - fx * 7 * s, y - 20 * s + math.sin(walk * 2) * 2), max(3, int(6 * s)))
-        r = pygame.Rect(0, 0, 46 * s, 32 * s)
-        r.midbottom = (x, y)
-        for ex in (-1, 1):  # ears
-            ear = [(x + ex * 17 * s, r.top + 8 * s), (x + ex * 19 * s, r.top - 6 * s), (x + ex * 8 * s, r.top + 2 * s)]
-            pygame.draw.polygon(surf, body, ear)
-            pygame.draw.polygon(surf, dark, ear, 1)
-        pygame.draw.ellipse(surf, body, r)
-        pygame.draw.ellipse(surf, dark, r, 2)
+        shade3d.tube(surf, (tail_x, y - 10 * s), (tail_x - fx * 7 * s, y - 20 * s + math.sin(walk * 2) * 2),
+                     7 * s, (150, 150, 160))
+        r = _r(x - 23 * s, y - 32 * s, 46 * s, 32 * s)
+        for ex in (-1, 1):  # ears, with pink insides
+            ear = [(x + ex * 17 * s, r.top + 9 * s), (x + ex * 19 * s, r.top - 6 * s), (x + ex * 7 * s, r.top + 3 * s)]
+            shade3d.poly(surf, ear, body, gloss=0.6)
+            inner = [(x + ex * 16 * s, r.top + 5 * s), (x + ex * 17.6 * s, r.top - 2 * s), (x + ex * 11 * s, r.top + 3 * s)]
+            pygame.draw.polygon(surf, (236, 170, 180), inner)
+        shade3d.blob(surf, r, body)
         for i in (-1, 0, 1):  # forehead stripes
             pygame.draw.line(surf, dark, (x + i * 5 * s + fx * 2 * s, r.top + 2 * s), (x + i * 5 * s + fx * 2 * s, r.top + 7 * s), 2)
         _face(surf, x, r.top + 13 * s, fx, s, 8, mouth=False)
@@ -332,32 +334,35 @@ def draw_plush(surf, pos, kind, face_x=1, walk=0.0, scale=1.0, item=None, aim=No
                 a = (x + side * 13 * s + fx * 2 * s, r.top + 17 * s)
                 pygame.draw.line(surf, dark, a, (a[0] + side * 8 * s, a[1] + k * 2 * s), 1)
         for px in (-12, -4, 4, 12):  # paws
-            pygame.draw.ellipse(surf, (200, 200, 206), (x + px * s - 3 * s, y - 5 * s, 6 * s, 5 * s))
+            shade3d.blob(surf, _r(x + px * s - 3.5 * s, y - 6 * s, 7 * s, 6 * s), (214, 214, 222), gloss=0.5)
         if kind == "cubecat":
-            _cube(surf, x + fx * 6 * s, y - 7 * s, s)
+            _cube(surf, x + fx * 6 * s, y - 7 * s, s, walk * 0.5)
         hand = (x + fx * 20 * s, y - 10 * s)
     else:  # rhino
-        body = (150, 160, 176)
+        body = (150, 160, 178)
         dark = (96, 104, 118)
-        r = pygame.Rect(0, 0, 44 * s, 28 * s)
-        r.midbottom = (x - fx * 3 * s, y - 4 * s)
+        r = _r(x - fx * 3 * s - 22 * s, y - 32 * s, 44 * s, 28 * s)
         for lx in (-14, -5, 6, 14):
-            pygame.draw.rect(surf, dark, (x + lx * s - 3 * s, y - 9 * s + (abs(math.sin(walk + lx)) * 2), 7 * s, 9 * s), border_radius=2)
-        pygame.draw.ellipse(surf, body, r)
-        pygame.draw.ellipse(surf, dark, r, 2)
+            shade3d.blob(surf, _r(x + lx * s - 3.5 * s, y - 10 * s + abs(math.sin(walk + lx)) * 2, 7 * s, 10 * s),
+                         (120, 128, 144), "rect", gloss=0.4)
+        shade3d.blob(surf, r, body)
+        shade3d.tube(surf, (x - fx * 22 * s, y - 16 * s), (x - fx * 27 * s, y - 12 * s), 3 * s, dark)
         head = (x + fx * 17 * s, y - 18 * s)
-        pygame.draw.circle(surf, body, head, 12 * s)
-        pygame.draw.circle(surf, dark, head, 12 * s, 2)
+        ear = [(head[0] - fx * 5 * s, head[1] - 7 * s), (head[0] - fx * 8 * s, head[1] - 16 * s),
+               (head[0] - fx * 1 * s, head[1] - 10 * s)]
+        shade3d.poly(surf, ear, body, gloss=0.5)
+        shade3d.ball(surf, head, 12 * s, body)
         snout = (head[0] + fx * 9 * s, head[1] + 3 * s)
-        pygame.draw.circle(surf, body, snout, 7 * s)
-        horn = [(snout[0] + fx * 2 * s, snout[1] - 5 * s), (snout[0] + fx * 9 * s, snout[1] - 19 * s), (snout[0] + fx * 7 * s, snout[1] - 3 * s)]
-        pygame.draw.polygon(surf, (236, 230, 216), horn)
-        pygame.draw.polygon(surf, (180, 170, 150), horn, 1)
-        pygame.draw.polygon(surf, (236, 230, 216), [(head[0] + fx * 2 * s, head[1] - 9 * s), (head[0] + fx * 4 * s, head[1] - 16 * s), (head[0] + fx * 6 * s, head[1] - 8 * s)])
-        pygame.draw.ellipse(surf, dark, (head[0] - fx * 6 * s - 3 * s, head[1] - 14 * s, 6 * s, 8 * s))
+        shade3d.ball(surf, snout, 7 * s, (160, 170, 186), gloss=0.7)
+        horn = [(snout[0] + fx * 1 * s, snout[1] - 4 * s), (snout[0] + fx * 9 * s, snout[1] - 19 * s),
+                (snout[0] + fx * 7 * s, snout[1] - 2 * s)]
+        shade3d.poly(surf, horn, (240, 232, 214), gloss=1.2)
+        small = [(head[0] + fx * 2 * s, head[1] - 9 * s), (head[0] + fx * 4 * s, head[1] - 16 * s),
+                 (head[0] + fx * 6 * s, head[1] - 8 * s)]
+        shade3d.poly(surf, small, (240, 232, 214), gloss=0.8, outline=False)
         pygame.draw.circle(surf, (20, 20, 24), (head[0] + fx * 3 * s, head[1] - 2 * s), 2.4 * s)
         pygame.draw.circle(surf, (255, 255, 255), (head[0] + fx * 2.4 * s, head[1] - 2.8 * s), 0.8 * s)
-        pygame.draw.line(surf, dark, (x - fx * 22 * s, y - 16 * s), (x - fx * 27 * s, y - 12 * s), 2)
+        pygame.draw.circle(surf, (90, 96, 110), (snout[0] + fx * 3 * s, snout[1] + 1 * s), 1.1 * s)
         hand = (x + fx * 4 * s, y - 6 * s)
     if item:
         _held(surf, hand[0], hand[1], item, s, fx)
@@ -365,47 +370,61 @@ def draw_plush(surf, pos, kind, face_x=1, walk=0.0, scale=1.0, item=None, aim=No
         pygame.draw.line(surf, (40, 40, 40), hand, (hand[0] + aim[0] * 16 * s, hand[1] + aim[1] * 16 * s), 3)
 
 
-def draw_crew(surf, pos, shirt, skin, hat, hat_style="cap", face_x=1, walk=0.0, item=None, t=0.0, scale=1.0):
-    """Front-facing chibi sailor, sized to match the plushies. pos = feet."""
+def draw_crew(surf, pos, shirt, skin, hat, hat_style="cap", face_x=1, walk=0.0, item=None, t=0.0, scale=1.0,
+              shadow=True):
+    """Front-facing chibi sailor, sized to match the plushies, in the same soft 3D. pos = feet."""
     s = scale
     fx = 1 if face_x >= 0 else -1
     x, y = pos
+    if shadow:
+        shade3d.ground_shadow(surf, (x, y - 1 * s), 30 * s, 9 * s, 80)
     step = math.sin(walk) * 2.5 * s
-    pants = (44, 50, 70)
+    pants = (52, 60, 84)
     for lx, dy in ((-4, step), (4, -step)):
-        pygame.draw.rect(surf, pants, (x + lx * s - 3 * s, y - 10 * s + min(0, dy), 6 * s, 10 * s - abs(dy) * 0.3))
-        pygame.draw.rect(surf, (30, 30, 34), (x + lx * s - 3.5 * s, y - 2 * s, 7 * s, 3 * s), border_radius=1)
-    body = pygame.Rect(0, 0, 20 * s, 17 * s)
-    body.midbottom = (x, y - 8 * s)
+        shade3d.blob(surf, _r(x + lx * s - 3 * s, y - 11 * s + min(0, dy), 6 * s, 11 * s - abs(dy) * 0.3), pants, "rect",
+                     gloss=0.3, outline=False)
+        shade3d.blob(surf, _r(x + lx * s - 3.8 * s, y - 3 * s, 7.6 * s, 4 * s), (34, 34, 40), "ellipse", gloss=0.8,
+                     outline=False)
+    body = _r(x - 10 * s, y - 25 * s, 20 * s, 17 * s)
     if item == "wands":
         for side, ph in ((-1, 0.0), (1, 1.7)):
             a = math.sin(t * 6 + ph) * 0.6
             sh = (x + side * 9 * s, body.top + 4 * s)
             hand = (sh[0] + side * 7 * s, sh[1] - 9 * s)
-            pygame.draw.line(surf, shirt, sh, hand, max(3, int(5 * s)))
+            shade3d.tube(surf, sh, hand, 5 * s, shirt)
             pygame.draw.line(surf, (255, 150, 40), hand,
                              (hand[0] + math.sin(a) * 14 * s * side, hand[1] - math.cos(a) * 14 * s), max(2, int(4 * s)))
+            pygame.draw.line(surf, (255, 220, 150), hand,
+                             (hand[0] + math.sin(a) * 13 * s * side, hand[1] - math.cos(a) * 13 * s), 1)
     else:
         for side in (-1, 1):
             sw = math.sin(walk + (0 if side < 0 else math.pi)) * 2 * s
-            pygame.draw.line(surf, shirt, (x + side * 9 * s, body.top + 3 * s), (x + side * 12 * s, body.top + 12 * s + sw),
-                             max(3, int(5 * s)))
-            pygame.draw.circle(surf, skin, (x + side * 12 * s, body.top + 13 * s + sw), 2.6 * s)
-    pygame.draw.rect(surf, shirt, body, border_radius=int(6 * s))
-    pygame.draw.rect(surf, tuple(max(0, c - 45) for c in shirt), body, 1, border_radius=int(6 * s))
+            hand = (x + side * 12 * s, body.top + 13 * s + sw)
+            shade3d.tube(surf, (x + side * 9 * s, body.top + 3 * s), (hand[0], hand[1] - 1 * s), 5 * s, shirt)
+            shade3d.ball(surf, hand, 2.8 * s, skin, gloss=0.5, outline=False)
+    shade3d.blob(surf, body, shirt, "rect", gloss=0.7)
     head = (x, body.top - 8 * s)
-    pygame.draw.circle(surf, skin, head, 9 * s)
+    shade3d.ball(surf, head, 9 * s, skin, gloss=0.8)
     for ex in (-3.2, 3.2):
         pygame.draw.circle(surf, (25, 25, 30), (head[0] + (ex + fx * 1.6) * s, head[1] + 1 * s), 1.4 * s)
+        pygame.draw.circle(surf, (255, 255, 255), (head[0] + (ex + fx * 1.6 - 0.4) * s, head[1] + 0.5 * s), 0.5 * s)
     if hat_style == "dixie":
-        pygame.draw.rect(surf, (250, 250, 250), (head[0] - 9 * s, head[1] - 12 * s, 18 * s, 6 * s), border_radius=3)
-        pygame.draw.rect(surf, (225, 225, 230), (head[0] - 6 * s, head[1] - 16 * s, 12 * s, 5 * s), border_radius=2)
+        shade3d.blob(surf, _r(head[0] - 9 * s, head[1] - 12 * s, 18 * s, 6 * s), (250, 250, 252), "rect", gloss=0.6)
+        shade3d.blob(surf, _r(head[0] - 6 * s, head[1] - 16 * s, 12 * s, 6 * s), (236, 236, 242), "rect", gloss=0.6)
     elif hat_style == "cranial":
-        pygame.draw.arc(surf, hat, (head[0] - 10 * s, head[1] - 11 * s, 20 * s, 18 * s), 0.1, math.pi - 0.1, max(3, int(6 * s)))
-        pygame.draw.rect(surf, (40, 40, 44), (head[0] - 8 * s, head[1] - 4 * s, 16 * s, 3 * s), border_radius=1)
+        crown = [(head[0] - 10 * s, head[1] - 1 * s)] + [
+            (head[0] - math.cos(a) * 10 * s, head[1] - 1 * s - math.sin(a) * 10 * s)
+            for a in [i / 10 * math.pi for i in range(11)]]
+        shade3d.poly(surf, crown, hat, gloss=0.8)
+        shade3d.blob(surf, _r(head[0] - 8 * s, head[1] - 4 * s, 16 * s, 3.4 * s), (40, 40, 44), "rect", gloss=0.5,
+                     outline=False)
     else:  # ball cap with a brim toward where they're looking
-        pygame.draw.arc(surf, hat, (head[0] - 9.5 * s, head[1] - 11 * s, 19 * s, 18 * s), 0.05, math.pi - 0.05, max(3, int(7 * s)))
-        pygame.draw.line(surf, hat, (head[0], head[1] - 4 * s), (head[0] + fx * 12 * s, head[1] - 3 * s), max(2, int(3 * s)))
+        crown = [(head[0] - math.cos(a) * 9.5 * s, head[1] - 2 * s - math.sin(a) * 9 * s)
+                 for a in [i / 10 * math.pi for i in range(11)]]
+        shade3d.poly(surf, crown, hat, gloss=0.9)
+        brim = [(head[0] - fx * 2 * s, head[1] - 4 * s), (head[0] + fx * 13 * s, head[1] - 3 * s),
+                (head[0] + fx * 12 * s, head[1] - 0.5 * s), (head[0] - fx * 2 * s, head[1] - 1.5 * s)]
+        shade3d.poly(surf, brim, darker(hat, 20), gloss=0.5)
 
 
 # --- Helicopter (top-down) ------------------------------------------------------------
